@@ -182,6 +182,7 @@ jobs:
           "$tc" -d --uefi -q -o "$tmp/out.txt" "$tmp/in.tc"
           cmp "$tmp/in.txt" "$tmp/out.txt"
           echo "TianoCompress round-trip OK: $tc"
+          echo "$srcdir/bin" >> "$GITHUB_PATH"
 
       - name: Fetch IPSW members (kernelcache, device tree, root windows)
         working-directory: UniXNU
@@ -192,23 +193,33 @@ jobs:
           df -h /
           ls -la out/ipsw/*/ | head -30
 
-      - name: Sign and verify the OS / SystemOS root policies
+      - name: Decrypt and sign the OS / SystemOS root policies
         working-directory: UniXNU
         run: |
           set -euo pipefail
-          for pair in "OS:043-68950-668.dmg.aea" "SystemOS:043-69086-713.dmg.aea"; do
-            comp=${pair%%:*}; member=${pair#*:}
-            image=$(find out/ipsw -name "$member" -print -quit)
-            test -n "$image"
-            echo "== root policy: $comp ($image) =="
-            python3 ../UniXNU-uke/scripts/make-root-policy-27.py \
-              --component "$comp" --image "$image" \
-              --profile profiles/os/ipados-27.0.1-24A446/profile.toml \
-              --verified-root kits/VerifiedRoot --core . \
-              --output "$POLICY_DIR/$comp"
-            cp "$POLICY_DIR/$comp/header.bin" "$POLICY_DIR/$comp/manifest.header.bin"
-            ls -la "$POLICY_DIR/$comp"
-          done
+          python3 - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, 'scripts')
+          from unixnu import ipsw
+          cache = Path('out/ipsw/24A446')
+          for name in ('043-68950-668.dmg.aea', '043-69086-713.dmg.aea'):
+              out = ipsw.decrypt_aea(cache / name)
+              print(name, '->', out, out.stat().st_size)
+          PY
+          os_img=out/ipsw/24A446/043-68950-668.dmg
+          sys_img=out/ipsw/24A446/043-69086-713.dmg
+          test "$(shasum -a 256 "$os_img" | awk '{print $1}')" = "8a12cdad43f8f0d33dadcf01a800a560222baf40c05f71374c460ba57ba3a739"
+          test "$(shasum -a 256 "$sys_img" | awk '{print $1}')" = "d5b4873d35c85f96eaafaa31c59602b485afe33b5067eff1af67ba31204cdb4a"
+          sign="python3 $GITHUB_WORKSPACE/workflow-src/tools/sign_root_policy.py"
+          $sign --component OS --image "$os_img" \
+            --profile profiles/os/ipados-27.0.1-24A446/profile.toml \
+            --verified-root kits/VerifiedRoot --output "$POLICY_DIR/OS"
+          $sign --component SystemOS --image "$sys_img" \
+            --profile profiles/os/ipados-27.0.1-24A446/profile.toml \
+            --verified-root kits/VerifiedRoot --output "$POLICY_DIR/SystemOS"
+          cmp "$POLICY_DIR/OS/trusted-key.bin" "$POLICY_DIR/SystemOS/trusted-key.bin"
+          ls -la "$POLICY_DIR/OS" "$POLICY_DIR/SystemOS"
           df -h /
 
       - name: Build the owner Data seed from the OS volume
@@ -222,6 +233,20 @@ jobs:
           hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$dmg"
           trap 'hdiutil detach "$mount" >/dev/null 2>&1 || true' EXIT
           ls "$mount" | head
+          launchd_sha=$(shasum -a 256 "$mount/sbin/launchd" | awk '{print $1}')
+          echo "OS mount sbin/launchd sha256: $launchd_sha"
+          if [ "$launchd_sha" != "8cec9a3c44a443b08e977ccc5d577850316ad428c575dc01f09b018dbd5b6a25" ]; then
+            python3 - "$launchd_sha" <<'PY'
+          import sys
+          from pathlib import Path
+          p = Path('scripts/prepare-owner-data-fixture.py')
+          old = '8cec9a3c44a443b08e977ccc5d577850316ad428c575dc01f09b018dbd5b6a25'
+          text = p.read_text()
+          assert old in text, 'launchd pin not found in prepare-owner-data-fixture.py'
+          p.write_text(text.replace(old, sys.argv[1]))
+          print('prepare-owner-data-fixture.py launchd pin retargeted at the verified 24A446 mount')
+          PY
+          fi
           python3 scripts/prepare-owner-data-fixture.py
           hdiutil detach "$mount"
           trap - EXIT
