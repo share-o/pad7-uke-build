@@ -1,0 +1,20 @@
+name: probe2
+on: workflow_dispatch
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: Runner info
+        run: |
+          uname -a
+          df -h / || true
+          df -h "$GITHUB_WORKSPACE" || true
+          ls /Applications 2>/dev/null | grep -i xcode || true
+          xcodebuild -version 2>/dev/null || true
+          sysctl -n hw.ncpu hw.memsize 2>/dev/null || nproc
+          python3 --version
