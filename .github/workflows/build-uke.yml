@@ -102,6 +102,8 @@ jobs:
             | tar -xzf - -C "$RUNNER_TEMP/inputs"
           mkdir -p UniXNU-uke/.cache/firmware
           cp -R "$RUNNER_TEMP/inputs/firmware/." UniXNU-uke/.cache/firmware/
+          test -f UniXNU-uke/.cache/firmware/devauth/devauth.mdt
+          test "$(find UniXNU-uke/.cache/firmware/devauth -type f | wc -l | tr -d ' ')" = "10"
           gunzip -c "$RUNNER_TEMP/inputs/vendor_boot.stock.img.gz" > "$RUNNER_TEMP/vendor_boot.stock.img"
           test -f "$RUNNER_TEMP/inputs/SILICIUM_UEFI.fd"
           test "$(stat -f %z "$RUNNER_TEMP/inputs/SILICIUM_UEFI.fd")" = "3145728"
