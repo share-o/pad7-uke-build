@@ -33,8 +33,8 @@ jobs:
       SEED_GIB: ${{ inputs.seed_gib }}
       DEVICE_REPO: NSR-XINE/UniXNU-uke
       DEVICE_SHA: 84197ad85a0c9a952d012ae9fafd451cd2c437e1
-      CORE_REPO: UniXNU/UniXNU
-      CORE_SHA: 62815157e9bd44a910fa8c727ad0f631d834796f
+      CORE_REPO: Allenwdk/UniXNU
+      CORE_SHA: c0d82c0a52884217aca1e56eecf35453675bf2f9
       UEFI_REPO: Allenwdk/uefi-uke
       UEFI_SHA: 8044f8f1de532e00c96e29141e563f7d5020700d
       STEM: uke_ipados27
@@ -279,7 +279,10 @@ jobs:
           tc=$(find out/feeds/mu_basecore-*/BaseTools/Source/C/bin/TianoCompress -type f | head -1)
           test -x "$tc"
           work=$(ls -d out/uke/*/"$STEM")
-          "$tc" -e --uefi -q -o "$work/payload/payload.uefi" "$work/payload/payload.img"
+          if [ ! -f "$work/payload/payload.uefi" ]; then
+            "$tc" -e --uefi -q -o "$work/payload/payload.uefi" "$work/payload/payload.img"
+          fi
+          test -f "$work/payload/payload.uefi"
           ls -la "$work/payload/"
           python3 ../UniXNU-uke/scripts/pack-uke-vendor-boot.py \
             --core . --stock "$RUNNER_TEMP/vendor_boot.stock.img" \
