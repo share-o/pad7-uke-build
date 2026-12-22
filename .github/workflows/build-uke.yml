@@ -401,18 +401,7 @@ jobs:
             fj="$work/kernel/kernel.failed.json"
             echo "=== prelink failed; dumping ${fj:-<none>} missing/stubbed ==="
             if [ -f "$fj" ]; then
-              python3 - "$fj" <<'PY'
-              import sys, json
-              d = json.load(open(sys.argv[1]))
-              for kind in ('missing', 'stubbed'):
-                  print(f'--- {kind} ---')
-                  for owner, targets in d.get(kind, {}).items():
-                      for tgt, cnt in targets.items():
-                          print(f'  {owner}  {tgt}  -> {cnt} sites')
-              print('--- native_original_branches ---')
-              for e in d.get('native_original_branches', []):
-                  print('  ', e.get('symbol'))
-              PY
+              python3 "$GITHUB_WORKSPACE/workflow-src/tools/dump_failed_json.py" "$fj"
             else
               ls -la "$work/kernel/" || true
             fi
