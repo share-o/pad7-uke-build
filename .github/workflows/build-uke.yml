@@ -265,10 +265,14 @@ jobs:
           set -euo pipefail
           SEED="build/owner-data-fixture/owner-data-${SEED_GIB}.dbr"
           test -f "$SEED"
+          work=$(ls -d out/uke/*/"$STEM")
+          # The device scripts (build-native-legacy-display-27.py) read the pinned firmware list from the
+          # repository root; the assembled tree only copies scripts/, so place it beside them.
+          test -d "$work/tree"
+          cp ../UniXNU-uke/proprietary-files.txt "$work/tree/proprietary-files.txt"
           # --skip-prelink: the prelink needs the symbol-bearing RELEASE/LTO comparison kernel, which
           # can only be built once the kernel archives of this pass exist. Prelink runs in its own step.
           ./unixnu build kernel -D ../UniXNU-uke --data-ramdisk "$SEED" --skip-prelink
-          work=$(ls -d out/uke/*/"$STEM")
           native="$work/tree/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf"
           test -s "$native"
           test -s "$work/tree/build/sheng-source-storage/libShengSourceStorage.a"
@@ -283,7 +287,8 @@ jobs:
           work=$(ls -d out/uke/*/"$STEM")
           tree="$work/tree"
           export UNIXNU_XNU_ARCH=arm64e UNIXNU_IOS_VERSION=27.0 UNIXNU_XNU_DARWIN=25.5.0 \
-                 UNIXNU_XNU_VERSION=12377.121.6 UNIXNU_XNU_TARGET=ios
+                 UNIXNU_XNU_VERSION=12377.121.6 UNIXNU_XNU_TARGET=ios \
+                 XNU_KERNEL_CHAINED_FIXUPS=1
           python3 "$tree/scripts/build-fileset-release-reference.py" --tree "$tree" --lto
           ref="$tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf"
           test -s "$ref"
