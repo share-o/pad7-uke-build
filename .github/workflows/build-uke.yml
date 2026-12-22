@@ -154,6 +154,76 @@ jobs:
           ./unixnu fetch -D ../UniXNU-uke
           ./unixnu status -D ../UniXNU-uke | head -40 || true
 
+      - name: Materialise the locked Wi-Fi sources (Linux, FreeBSD, supplicant)
+        working-directory: UniXNU
+        # build-native-legacy-display-27.py calls build-ath11k-wifi.py and build-wcn6750-qmi.py on
+        # drivers/Ath12kWifi; both run its tools/fetch-sources.py --check, which needs the three
+        # locked checkouts/archives present with the exact commits from tools/source-lock.json.
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib, subprocess, tarfile, urllib.request
+
+          root = pathlib.Path('drivers/Ath12kWifi').resolve()
+          lock = json.loads((root / 'tools/source-lock.json').read_text())
+          # GitHub mirrors of the locked upstream repositories serve blobless shallow fetches of
+          # the exact commits; the commit id is verified against the lock afterwards.
+          mirrors = {
+              'linux': 'https://github.com/gregkh/linux.git',
+              'freebsd': 'https://github.com/freebsd/freebsd-src.git',
+          }
+          for name in ('linux', 'freebsd'):
+              source = lock[name]
+              directory = root / 'deps' / name
+              if not (directory / '.git').exists():
+                  directory.mkdir(parents=True, exist_ok=True)
+                  subprocess.run(['git', 'init', '-q', str(directory)], check=True)
+                  subprocess.run(['git', '-C', str(directory), 'remote', 'add', 'origin', mirrors[name]], check=True)
+                  subprocess.run(['git', '-C', str(directory), 'fetch', '-q', '--depth', '1',
+                                  '--filter=blob:none', 'origin', source['commit']], check=True)
+                  subprocess.run(['git', '-C', str(directory), 'sparse-checkout', 'init', '--no-cone'], check=True)
+                  subprocess.run(['git', '-C', str(directory), 'sparse-checkout', 'set', '--no-cone', '--stdin'],
+                                 input='\n'.join(source['paths']) + '\n', text=True, check=True)
+                  subprocess.run(['git', '-C', str(directory), 'checkout', '-q', '--detach', 'FETCH_HEAD'], check=True)
+              head = subprocess.check_output(['git', '-C', str(directory), 'rev-parse', 'HEAD'], text=True).strip()
+              if head != source['commit']:
+                  raise SystemExit(f'{name}: expected {source["commit"]}, found {head}')
+              missing = [p for p in source['required'] if not (directory / p).is_file()]
+              if missing:
+                  raise SystemExit(f'{name}: missing locked files: {missing}')
+              print(f'{name}: {head} ready')
+
+          supplicant = lock['supplicant']
+          archive = root / 'deps' / supplicant['archive']
+          extracted = root / 'deps' / supplicant['directory']
+          if not archive.exists():
+              partial = archive.with_suffix('.part')
+              with urllib.request.urlopen(supplicant['url'], timeout=120) as response, partial.open('wb') as output:
+                  while True:
+                      chunk = response.read(1 << 20)
+                      if not chunk:
+                          break
+                      output.write(chunk)
+              if hashlib.sha256(partial.read_bytes()).hexdigest() != supplicant['sha256']:
+                  raise SystemExit('supplicant archive differs from the lock')
+              partial.rename(archive)
+          if hashlib.sha256(archive.read_bytes()).hexdigest() != supplicant['sha256']:
+              raise SystemExit('supplicant archive hash mismatch')
+          if not extracted.exists():
+              with tarfile.open(archive) as package:
+                  for member in package.getmembers():
+                      path = (root / 'deps' / member.name).resolve()
+                      if (not (member.isfile() or member.isdir()) or
+                              extracted.resolve() not in (path, *path.parents)):
+                          raise SystemExit('unexpected archive member: ' + member.name)
+                  package.extractall(root / 'deps')
+          for name in supplicant['required']:
+              if not (extracted / name).is_file():
+                  raise SystemExit('supplicant file missing: ' + name)
+          print('supplicant: ready')
+          PY
+          python3 drivers/Ath12kWifi/tools/fetch-sources.py --check
+
       - name: Build TianoCompress (EDK II BaseTools)
         working-directory: UniXNU
         run: |
