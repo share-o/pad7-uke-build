@@ -79,7 +79,9 @@ report = dict(
     signature_verified_by_openssl=True,
 )
 (out / 'verification.json').write_text(json.dumps(report, indent=2) + '\n')
-for big in ('manifest.bin', 'hashes.bin', 'manifest.json', 'header.bin', 'signature.bin'):
-    (out / big).unlink(missing_ok=True)
+# Keep the complete manifest (manifest.bin = 544-byte header + RSA signature + block hash
+# table) and the other manifest.make outputs in place: build-sheng-source-storage.py requires
+# manifest.bin to exist (it still prefers the 544-byte manifest.header.bin for bundling) and
+# upstream policy directories ship manifest.bin, header.bin and signature.bin too.
 print(f"PASS: {profile['os']['name']} {args.component} policy, {record['block_count']} blocks, "
       f"uuid {expected_uuid}, image {expected_digest}")
