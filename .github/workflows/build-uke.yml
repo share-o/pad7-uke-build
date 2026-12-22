@@ -164,7 +164,8 @@ jobs:
           srcdir="$edk2/BaseTools/Source/C"
           test -d "$srcdir"
           mkdir -p "$srcdir/bin"
-          if ( cd "$srcdir" && clang -O2 -arch arm64 -fshort-wchar -fno-strict-aliasing \
+          host_arch=$(uname -m)  # arm64 on the Apple silicon pool, x86_64 on the Intel pool
+          if ( cd "$srcdir" && clang -O2 -arch "$host_arch" -fshort-wchar -fno-strict-aliasing \
               -fno-delete-null-pointer-checks -Wno-deprecated-declarations \
               -I. -IInclude -IInclude/Common -ICommon -ITianoCompress \
               -I../../../MdePkg/Include/AArch64 \
