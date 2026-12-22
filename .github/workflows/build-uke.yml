@@ -367,7 +367,19 @@ jobs:
           export UNIXNU_XNU_ARCH=arm64e UNIXNU_IOS_VERSION=27.0 UNIXNU_XNU_DARWIN=25.5.0 \
                  UNIXNU_XNU_VERSION=12377.121.6 UNIXNU_XNU_TARGET=ios \
                  XNU_KERNEL_CHAINED_FIXUPS=1
-          python3 "$tree/scripts/build-fileset-release-reference.py" --tree "$tree" --lto
+          if ! python3 "$tree/scripts/build-fileset-release-reference.py" --tree "$tree" --lto; then
+            log=$(ls -t "$tree"/build/xnu/fileset-reference/lto-*/lto-build.log 2>/dev/null | head -1 || true)
+            echo "=== diagnostics for ${log:-missing log} ==="
+            if [ -n "$log" ] && [ -f "$log" ]; then
+              grep -n -i -E "error|undefined|not found|fatal|ld:|symbol" "$log" | tail -120 || true
+              echo "=== build log tail ==="
+              tail -40 "$log" || true
+            fi
+            echo "=== fileset-reference output ==="
+            ls -la "$tree"/build/xnu/fileset-reference/lto-*/ 2>/dev/null || true
+            cat "$tree"/build/xnu/fileset-reference/lto-*/omitted-unavailable-forced-exports.json 2>/dev/null | head -40 || true
+            exit 1
+          fi
           ref="$tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf"
           test -s "$ref"
           echo "reference sha256: $(shasum -a 256 "$ref" | awk '{print $1}')"
