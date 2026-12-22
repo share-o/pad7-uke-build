@@ -257,7 +257,7 @@ jobs:
             build/owner-data-fixture/owner-data-32.dbr "build/owner-data-fixture/owner-data-${SEED_GIB}.dbr"
           ls -la build/owner-data-fixture/
 
-      - name: Build kernel (bound to the Data seed)
+      - name: Build kernel archives and the XNU kernel (bound to the Data seed; prelink deferred)
         working-directory: UniXNU
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -265,9 +265,41 @@ jobs:
           set -euo pipefail
           SEED="build/owner-data-fixture/owner-data-${SEED_GIB}.dbr"
           test -f "$SEED"
-          ./unixnu build kernel -D ../UniXNU-uke --data-ramdisk "$SEED"
+          # --skip-prelink: the prelink needs the symbol-bearing RELEASE/LTO comparison kernel, which
+          # can only be built once the kernel archives of this pass exist. Prelink runs in its own step.
+          ./unixnu build kernel -D ../UniXNU-uke --data-ramdisk "$SEED" --skip-prelink
           work=$(ls -d out/uke/*/"$STEM")
+          native="$work/tree/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf"
+          test -s "$native"
+          test -s "$work/tree/build/sheng-source-storage/libShengSourceStorage.a"
+          test -s "$work/tree/build/sheng-source-storage/root-policies.bin"
           grep -n "CONFIG_XNU_OWNER_DATA_VOLUME_UUID" "$work/.config"
+          ls -la "$work/kernel/" "$work/tree/build/sheng-source-storage/"
+
+      - name: Build the RELEASE/LTO comparison kernel and place it as the prelink reference
+        working-directory: UniXNU
+        run: |
+          set -euo pipefail
+          work=$(ls -d out/uke/*/"$STEM")
+          tree="$work/tree"
+          export UNIXNU_XNU_ARCH=arm64e UNIXNU_IOS_VERSION=27.0 UNIXNU_XNU_DARWIN=25.5.0 \
+                 UNIXNU_XNU_VERSION=12377.121.6 UNIXNU_XNU_TARGET=ios
+          python3 "$tree/scripts/build-fileset-release-reference.py" --tree "$tree" --lto
+          ref="$tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf"
+          test -s "$ref"
+          echo "reference sha256: $(shasum -a 256 "$ref" | awk '{print $1}')"
+          mkdir -p "$tree/refer/apple-fileset-reference"
+          cp "$ref" "$tree/refer/apple-fileset-reference/2f9eabe43241bb9b64d367151d79d660e81e3ec7fee8399c3f37a0f5ba3b5aa8.macho"
+          ls -la "$tree/refer/apple-fileset-reference/"
+
+      - name: Prelink the kernel against the original 24A446 kernelcache
+        working-directory: UniXNU
+        run: |
+          set -euo pipefail
+          ./unixnu prelink -D ../UniXNU-uke
+          work=$(ls -d out/uke/*/"$STEM")
+          test -s "$work/kernel/kernel.macho"
+          test -s "$work/kernel/kernel.json"
           ls -la "$work/kernel/"
 
       - name: Build payload
