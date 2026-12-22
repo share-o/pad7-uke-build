@@ -13,7 +13,10 @@ on:
         default: '80'
 
 concurrency:
-  group: build-uke
+  # One group per run: GitHub's macOS arm64 pool is capacity constrained and
+  # drops queued jobs after 15 minutes without a runner, so several runs are
+  # kept queued in parallel and the first one to get a runner wins.
+  group: build-uke-${{ github.run_id }}
   cancel-in-progress: false
 
 permissions:
