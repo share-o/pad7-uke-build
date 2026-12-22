@@ -22,6 +22,8 @@ ap.add_argument('--image', type=Path, required=True)
 ap.add_argument('--profile', type=Path, required=True)
 ap.add_argument('--verified-root', type=Path, required=True)
 ap.add_argument('--output', type=Path, required=True)
+ap.add_argument('--key-dir', type=Path, default=None,
+                help='directory holding owner.pem / owner-public.pem (shared between OS and SystemOS)')
 args = ap.parse_args()
 
 profile = tomllib.loads(args.profile.read_text())
@@ -32,7 +34,7 @@ expected_digest = root[prefix + '_image_sha256']
 
 out = args.output.resolve()
 out.mkdir(parents=True, exist_ok=True)
-keys = out / 'host' / 'keys'
+keys = (args.key_dir.resolve() if args.key_dir else out / 'host' / 'keys')
 keys.mkdir(parents=True, exist_ok=True)
 if not (keys / 'owner.pem').is_file():
     subprocess.run(['openssl', 'genrsa', '-out', str(keys / 'owner.pem'), '3072'], check=True)
@@ -77,7 +79,7 @@ report = dict(
     signature_verified_by_openssl=True,
 )
 (out / 'verification.json').write_text(json.dumps(report, indent=2) + '\n')
-for big in ('manifest.bin', 'hashes.bin', 'manifest.json'):
+for big in ('manifest.bin', 'hashes.bin', 'manifest.json', 'header.bin', 'signature.bin'):
     (out / big).unlink(missing_ok=True)
 print(f"PASS: {profile['os']['name']} {args.component} policy, {record['block_count']} blocks, "
       f"uuid {expected_uuid}, image {expected_digest}")

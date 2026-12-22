@@ -212,12 +212,14 @@ jobs:
           test "$(shasum -a 256 "$os_img" | awk '{print $1}')" = "8a12cdad43f8f0d33dadcf01a800a560222baf40c05f71374c460ba57ba3a739"
           test "$(shasum -a 256 "$sys_img" | awk '{print $1}')" = "d5b4873d35c85f96eaafaa31c59602b485afe33b5067eff1af67ba31204cdb4a"
           sign="python3 $GITHUB_WORKSPACE/workflow-src/tools/sign_root_policy.py"
+          keys="$RUNNER_TEMP/owner-keys"
+          rm -rf "$POLICY_DIR/OS" "$POLICY_DIR/SystemOS" "$keys"
           $sign --component OS --image "$os_img" \
             --profile profiles/os/ipados-27.0.1-24A446/profile.toml \
-            --verified-root kits/VerifiedRoot --output "$POLICY_DIR/OS"
+            --verified-root kits/VerifiedRoot --key-dir "$keys" --output "$POLICY_DIR/OS"
           $sign --component SystemOS --image "$sys_img" \
             --profile profiles/os/ipados-27.0.1-24A446/profile.toml \
-            --verified-root kits/VerifiedRoot --output "$POLICY_DIR/SystemOS"
+            --verified-root kits/VerifiedRoot --key-dir "$keys" --output "$POLICY_DIR/SystemOS"
           cmp "$POLICY_DIR/OS/trusted-key.bin" "$POLICY_DIR/SystemOS/trusted-key.bin"
           ls -la "$POLICY_DIR/OS" "$POLICY_DIR/SystemOS"
           df -h /
