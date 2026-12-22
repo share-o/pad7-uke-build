@@ -11,7 +11,7 @@ For most hooks (native_*, boot_log_*, boot_cache_input_capture) this is fine,
 but the uke board hooks are C functions provided by the device package
 (UkeSleep.cpp, UkeBootStages.cpp):
 
-    bool  uke_platform_sleep_ready(void);
+    bool  uke_platform_sleep_ready(void);      # stubbed as `int ... { return 0; }` -- -mkernel has no <stdbool.h>
     void  uke_boot_stage_bind(uintptr_t, unsigned, unsigned, unsigned, unsigned);
     void  uke_boot_stage_unbind(void);
 
@@ -53,7 +53,7 @@ BODY_OLD = (
 )
 BODY_NEW = (
     "        uke_signatures = {\n"
-    "            '_uke_platform_sleep_ready': 'bool uke_platform_sleep_ready(void) { return false; }',\n"
+    "            '_uke_platform_sleep_ready': 'int uke_platform_sleep_ready(void) { return 0; }',\n"
     "            '_uke_boot_stage_bind': 'void uke_boot_stage_bind(uintptr_t, unsigned, unsigned, unsigned, unsigned) {}',\n"
     "            '_uke_boot_stage_unbind': 'void uke_boot_stage_unbind(void) {}',\n"
     "        }\n"
