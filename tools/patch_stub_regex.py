@@ -45,20 +45,22 @@ REGEX_NEW = (
 )
 
 # --- The single-line stub-body generator in c0d82c0a, and its function-aware form. ---
+# Both anchors include the leading 8-space indent (inside `if stub_names:`) so the
+# replacement keeps Python indentation intact.
 BODY_OLD = (
-    "(output / 'native-stubs.c').write_text(''.join(f'long {name[1:]};\\n' for name in stub_names))"
+    "        (output / 'native-stubs.c').write_text(''.join(f'long {name[1:]};\\n' for name in stub_names))"
     "   # the linker names carry the leading underscore"
 )
 BODY_NEW = (
-    "uke_signatures = {\n"
-    "        '_uke_platform_sleep_ready': 'bool uke_platform_sleep_ready(void) { return false; }',\n"
-    "        '_uke_boot_stage_bind': 'void uke_boot_stage_bind(uintptr_t, unsigned, unsigned, unsigned, unsigned) {}',\n"
-    "        '_uke_boot_stage_unbind': 'void uke_boot_stage_unbind(void) {}',\n"
-    "    }\n"
-    "    stub_lines = ['#include <stdint.h>']\n"
-    "    for name in stub_names:\n"
-    "        stub_lines.append(uke_signatures.get(name, f'long {name[1:]};'))\n"
-    "    (output / 'native-stubs.c').write_text('\\n'.join(stub_lines) + '\\n')"
+    "        uke_signatures = {\n"
+    "            '_uke_platform_sleep_ready': 'bool uke_platform_sleep_ready(void) { return false; }',\n"
+    "            '_uke_boot_stage_bind': 'void uke_boot_stage_bind(uintptr_t, unsigned, unsigned, unsigned, unsigned) {}',\n"
+    "            '_uke_boot_stage_unbind': 'void uke_boot_stage_unbind(void) {}',\n"
+    "        }\n"
+    "        stub_lines = ['#include <stdint.h>']\n"
+    "        for name in stub_names:\n"
+    "            stub_lines.append(uke_signatures.get(name, f'long {name[1:]};'))\n"
+    "        (output / 'native-stubs.c').write_text('\\n'.join(stub_lines) + '\\n')"
 )
 
 
