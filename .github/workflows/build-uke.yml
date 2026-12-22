@@ -153,6 +153,9 @@ jobs:
         working-directory: UniXNU
         run: |
           set -euo pipefail
+          if ! ls -d out/feeds/mu_basecore-* >/dev/null 2>&1; then
+            ./unixnu fetch edk2 -D ../UniXNU-uke
+          fi
           edk2=$(ls -d out/feeds/mu_basecore-* | head -1)
           echo "edk2: $edk2"
           srcdir="$edk2/BaseTools/Source/C"
