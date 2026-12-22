@@ -1,0 +1,8 @@
+name: probe3
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: macos-26
+    timeout-minutes: 5
+    steps:
+      - run: echo alive; date
