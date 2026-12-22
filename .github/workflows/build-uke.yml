@@ -188,7 +188,7 @@ jobs:
         run: |
           set -euo pipefail
           ./unixnu ipsw fetch -D ../UniXNU-uke
-          ./unixnu ipsw fetch OS SystemOS -D ../UniXNU-uke
+          ./unixnu ipsw fetch OS 'Cryptex1,SystemOS' -D ../UniXNU-uke
           df -h /
           ls -la out/ipsw/*/ | head -30
 
