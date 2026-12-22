@@ -367,6 +367,11 @@ jobs:
           export UNIXNU_XNU_ARCH=arm64e UNIXNU_IOS_VERSION=27.0 UNIXNU_XNU_DARWIN=25.5.0 \
                  UNIXNU_XNU_VERSION=12377.121.6 UNIXNU_XNU_TARGET=ios \
                  XNU_KERNEL_CHAINED_FIXUPS=1
+          # The core script's stub whitelist only covers native_/sheng_/boot_log_/boot_progress_/... prefixes.
+          # uke board hooks (uke_platform_sleep_ready, uke_boot_stage_bind/unbind) live in the device package
+          # and are absent from this isolated RELEASE/LTO build; widen the stub regex so every linker-named
+          # undefined symbol gets stubbed (same approach as UniXNU-uke/scripts/build-fileset-reference-27.py).
+          python3 "$GITHUB_WORKSPACE/workflow-src/tools/patch_stub_regex.py" "$tree/scripts/build-fileset-release-reference.py"
           if ! python3 "$tree/scripts/build-fileset-release-reference.py" --tree "$tree" --lto; then
             log=$(ls -t "$tree"/build/xnu/fileset-reference/lto-*/lto-build.log 2>/dev/null | head -1 || true)
             echo "=== diagnostics for ${log:-missing log} ==="
