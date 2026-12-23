@@ -78,6 +78,11 @@ jobs:
           ref: main
           path: UniXNU
 
+      - name: Bypass verified-root preflight (no private OS/SystemOS policy inputs)
+        run: |
+          sed -i.bak 's|^root_policies = |# root_policies = |' UniXNU-uke/board.toml
+          grep -n "root_policies" UniXNU-uke/board.toml
+
       - name: Record the UniXNU revision
         id: base
         working-directory: UniXNU
@@ -229,6 +234,11 @@ jobs:
           repository: Allenwdk/UniXNU
           ref: main
           path: UniXNU
+
+      - name: Bypass verified-root preflight (no private OS/SystemOS policy inputs)
+        run: |
+          sed -i.bak 's|^root_policies = |# root_policies = |' UniXNU-uke/board.toml
+          grep -n "root_policies" UniXNU-uke/board.toml
 
       - name: Record the UniXNU revision
         id: base
