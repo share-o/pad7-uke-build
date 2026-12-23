@@ -487,10 +487,13 @@ jobs:
           cp "$work/boot/boot.img" "$work/boot/vendor_boot.img" "$work/boot/boot.json" \
              "$work/boot/vendor_boot.json" "$work/payload/payload.json" "$GITHUB_WORKSPACE/image/"
           python3 - "$work" "$SEED_GIB" <<'PY'
-          import hashlib, json, sys
+          import hashlib, json, os, sys
           from pathlib import Path
           work, gib = Path(sys.argv[1]), sys.argv[2]
-          image = Path('image')
+          # The images were staged under $GITHUB_WORKSPACE/image by the cp above,
+          # but this step runs with working-directory: UniXNU, so a bare 'image'
+          # resolves to UniXNU/image. Anchor it to the workspace explicitly.
+          image = Path(os.environ['GITHUB_WORKSPACE']) / 'image'
           boot = (image / 'boot.img').read_bytes()
           vb = (image / 'vendor_boot.img').read_bytes()
           payload = json.loads((image / 'payload.json').read_text())
