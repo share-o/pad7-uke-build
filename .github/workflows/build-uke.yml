@@ -396,30 +396,24 @@ jobs:
         working-directory: UniXNU
         run: |
           set -euo pipefail
+          # The prelink regression check is the gate that catches an incomplete
+          # fileset reference (missing/stubbed symbol targets above the qualified
+          # baseline). Do NOT rebase the policy to paper over a regression: the
+          # reference kernel itself must be fixed so prelink passes at the
+          # qualified missing/stubbed baseline (2 missing / 24 stubbed for uke).
           if ! ./unixnu prelink -D ../UniXNU-uke; then
             work=$(ls -d out/uke/*/"$STEM")
             fj="$work/kernel/kernel.failed.json"
-            # The policy is re-copied from the core repo scripts/ into the tree on
-            # every prepare()/tree.assemble(), so rebasing the tree copy alone is
-            # overwritten on the retry. Rebase the core source-of-truth copy; the
-            # tree copy is refreshed from it on the next prelink.
-            policy_src="scripts/policies/ipados-27.0.1-24A446/prelink-regression.json"
-            policy_tree="$work/tree/$policy_src"
             echo "=== prelink rejected; dumping ${fj:-<none>} missing/stubbed ==="
-            if [ -f "$fj" ] && [ -f "$policy_src" ]; then
+            if [ -f "$fj" ]; then
               python3 "$GITHUB_WORKSPACE/workflow-src/tools/dump_failed_json.py" "$fj"
-              # First bring-up: the prelink itself succeeded but the regression
-              # policy was generated for a different input set. Rebase it onto
-              # this build's actual baseline and prelink again.
-              python3 "$GITHUB_WORKSPACE/workflow-src/tools/update_policy_from_failed.py" "$fj" "$policy_src"
-              cp "$policy_src" "$policy_tree" 2>/dev/null || true
-              echo "=== prelink retry with rebased policy ==="
-              ./unixnu prelink -D ../UniXNU-uke
             else
               ls -la "$work/kernel/" || true
-              echo "missing failed.json or policy; cannot rebase"
-              exit 1
+              echo "missing kernel.failed.json; cannot diagnose"
             fi
+            echo "=== reference kernel build summary (removed unavailable forced exports) ==="
+            cat "$tree"/build/xnu/fileset-reference/lto-*/omitted-unavailable-forced-exports.json 2>/dev/null | head -80 || true
+            exit 1
           fi
           work=$(ls -d out/uke/*/"$STEM")
           test -s "$work/kernel/kernel.macho"
