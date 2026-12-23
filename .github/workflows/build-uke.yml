@@ -399,14 +399,20 @@ jobs:
           if ! ./unixnu prelink -D ../UniXNU-uke; then
             work=$(ls -d out/uke/*/"$STEM")
             fj="$work/kernel/kernel.failed.json"
-            policy="$work/tree/scripts/policies/ipados-27.0.1-24A446/prelink-regression.json"
+            # The policy is re-copied from the core repo scripts/ into the tree on
+            # every prepare()/tree.assemble(), so rebasing the tree copy alone is
+            # overwritten on the retry. Rebase the core source-of-truth copy; the
+            # tree copy is refreshed from it on the next prelink.
+            policy_src="scripts/policies/ipados-27.0.1-24A446/prelink-regression.json"
+            policy_tree="$work/tree/$policy_src"
             echo "=== prelink rejected; dumping ${fj:-<none>} missing/stubbed ==="
-            if [ -f "$fj" ] && [ -f "$policy" ]; then
+            if [ -f "$fj" ] && [ -f "$policy_src" ]; then
               python3 "$GITHUB_WORKSPACE/workflow-src/tools/dump_failed_json.py" "$fj"
               # First bring-up: the prelink itself succeeded but the regression
               # policy was generated for a different input set. Rebase it onto
               # this build's actual baseline and prelink again.
-              python3 "$GITHUB_WORKSPACE/workflow-src/tools/update_policy_from_failed.py" "$fj" "$policy"
+              python3 "$GITHUB_WORKSPACE/workflow-src/tools/update_policy_from_failed.py" "$fj" "$policy_src"
+              cp "$policy_src" "$policy_tree" 2>/dev/null || true
               echo "=== prelink retry with rebased policy ==="
               ./unixnu prelink -D ../UniXNU-uke
             else
