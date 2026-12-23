@@ -365,16 +365,22 @@ jobs:
           work=$(ls -d out/uke/*/"$STEM")
           tree="$work/tree"
           export UNIXNU_XNU_ARCH=arm64e UNIXNU_IOS_VERSION=27.0 UNIXNU_XNU_DARWIN=25.5.0 \
-                 UNIXNU_XNU_VERSION=12377.121.6 UNIXNU_XNU_TARGET=ios
-          # The core main-branch script (build-fileset-release-reference.py --lto) drops 67
-          # "unavailable forced exports" (Apple-private IOMMU/DART symbols) via its nm -gUj
-          # comparison, which in LTO mode misreads the bitcode and silently removes them ->
-          # missing 38 (qualified baseline 2/24). The device repo's own script builds a
-          # DEVELOPMENT, non-LTO comparison kernel with no such removal pass; it only stubs the
-          # linker-named undefined weak symbols (generic regex), matching the board's own
-          # prelink expectation. It is copied into the tree by "unixnu tree", so its root is the tree.
-          if ! python3 "$tree/scripts/build-fileset-reference-27.py"; then
-            log="$tree/build/xnu/fileset-reference/lto-build.log"
+                 UNIXNU_XNU_VERSION=12377.121.6 UNIXNU_XNU_TARGET=ios \
+                 XNU_KERNEL_CHAINED_FIXUPS=1
+          # The core script's stub whitelist only covers native_/sheng_/boot_log_/boot_progress_/...
+          # prefixes. uke board hooks (uke_platform_sleep_ready, uke_boot_stage_bind/unbind) live in
+          # the device package and are absent from this isolated build; widen the stub regex so every
+          # linker-named undefined symbol gets stubbed (same approach as build-fileset-reference-27.py).
+          python3 "$GITHUB_WORKSPACE/workflow-src/tools/patch_stub_regex.py" "$tree/scripts/build-fileset-release-reference.py"
+          # Build WITHOUT --lto. In LTO mode the script's linked_objects() reads nonltolink.filelist
+          # + justlto.o (bitcode); nm -gUj cannot list symbols that LTO inlined into the bitcode, so
+          # the 18 IOUnifiedAddressTranslator (IOMapper.cpp) symbols are misjudged "unavailable" and
+          # dropped from Private.arm64.exports. The non-LTO (snapshot) mode reads link.filelist, the
+          # full object set, so those symbols survive. The remaining Apple-private IOMMU/DART symbols
+          # (pmap_iommu_*, sptm_gen3dart_*, t6000dart_* ...) are absent from open-source xnu and must
+          # come from a private archive; they are legitimately removed either way.
+          if ! python3 "$tree/scripts/build-fileset-release-reference.py" --tree "$tree"; then
+            log=$(ls -t "$tree"/build/xnu/fileset-reference/snapshot-build.log 2>/dev/null | head -1 || true)
             echo "=== diagnostics for ${log:-missing log} ==="
             if [ -n "$log" ] && [ -f "$log" ]; then
               grep -n -i -E "error|undefined|not found|fatal|ld:|symbol" "$log" | tail -120 || true
@@ -383,10 +389,11 @@ jobs:
             fi
             echo "=== fileset-reference output ==="
             ls -la "$tree"/build/xnu/fileset-reference/ 2>/dev/null || true
+            cat "$tree"/build/xnu/fileset-reference/omitted-unavailable-forced-exports.json 2>/dev/null | head -60 || true
             exit 1
           fi
           ref="$tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf"
-          test -e "$ref"
+          test -s "$ref"
           echo "reference sha256: $(shasum -a 256 "$ref" | awk '{print $1}')"
           mkdir -p "$tree/refer/apple-fileset-reference"
           cp "$ref" "$tree/refer/apple-fileset-reference/2f9eabe43241bb9b64d367151d79d660e81e3ec7fee8399c3f37a0f5ba3b5aa8.macho"
