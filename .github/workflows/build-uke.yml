@@ -372,6 +372,10 @@ jobs:
           # and are absent from this isolated RELEASE/LTO build; widen the stub regex so every linker-named
           # undefined symbol gets stubbed (same approach as UniXNU-uke/scripts/build-fileset-reference-27.py).
           python3 "$GITHUB_WORKSPACE/workflow-src/tools/patch_stub_regex.py" "$tree/scripts/build-fileset-release-reference.py"
+          # uke_ipados27_defconfig sets CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y, so the native kernel
+          # carries chained fixups; the comparison kernel must match, or its symbol layout diverges
+          # and prelink drops 67 forced exports -> missing 38 (qualified baseline 2/24).
+          python3 "$GITHUB_WORKSPACE/workflow-src/tools/patch_chained_fixups.py" "$tree/scripts/build-fileset-release-reference.py"
           if ! python3 "$tree/scripts/build-fileset-release-reference.py" --tree "$tree" --lto; then
             log=$(ls -t "$tree"/build/xnu/fileset-reference/lto-*/lto-build.log 2>/dev/null | head -1 || true)
             echo "=== diagnostics for ${log:-missing log} ==="
@@ -403,6 +407,7 @@ jobs:
           # qualified missing/stubbed baseline (2 missing / 24 stubbed for uke).
           if ! ./unixnu prelink -D ../UniXNU-uke; then
             work=$(ls -d out/uke/*/"$STEM")
+            tree="$work/tree"
             fj="$work/kernel/kernel.failed.json"
             echo "=== prelink rejected; dumping ${fj:-<none>} missing/stubbed ==="
             if [ -f "$fj" ]; then
