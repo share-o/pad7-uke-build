@@ -372,15 +372,16 @@ jobs:
           # the device package and are absent from this isolated build; widen the stub regex so every
           # linker-named undefined symbol gets stubbed (same approach as build-fileset-reference-27.py).
           python3 "$GITHUB_WORKSPACE/workflow-src/tools/patch_stub_regex.py" "$tree/scripts/build-fileset-release-reference.py"
-          # Build WITHOUT --lto. In LTO mode the script's linked_objects() reads nonltolink.filelist
-          # + justlto.o (bitcode); nm -gUj cannot list symbols that LTO inlined into the bitcode, so
-          # the 18 IOUnifiedAddressTranslator (IOMapper.cpp) symbols are misjudged "unavailable" and
-          # dropped from Private.arm64.exports. The non-LTO (snapshot) mode reads link.filelist, the
-          # full object set, so those symbols survive. The remaining Apple-private IOMMU/DART symbols
-          # (pmap_iommu_*, sptm_gen3dart_*, t6000dart_* ...) are absent from open-source xnu and must
-          # come from a private archive; they are legitimately removed either way.
-          if ! python3 "$tree/scripts/build-fileset-release-reference.py" --tree "$tree"; then
-            log=$(ls -t "$tree"/build/xnu/fileset-reference/snapshot-build.log 2>/dev/null | head -1 || true)
+          # Replace the "remove unavailable forced exports" pass with a data-word stub pass. Removing
+          # the 67 Apple-private IOMMU/DART symbols shifts every later symbol's layout and breaks the
+          # prelink order anchor (missing 38 vs qualified baseline 2). Stubbing keeps them present at a
+          # stable layout; this comparison kernel never runs, only its layout is read.
+          python3 "$GITHUB_WORKSPACE/workflow-src/tools/patch_no_remove.py" "$tree/scripts/build-fileset-release-reference.py"
+          # The board's qualified reference is a RELEASE/LTO build; a non-LTO comparison kernel has a
+          # wholly different symbol layout and blows prelink up to hundreds of missing sites, so LTO is
+          # required here.
+          if ! python3 "$tree/scripts/build-fileset-release-reference.py" --tree "$tree" --lto; then
+            log=$(ls -t "$tree"/build/xnu/fileset-reference/lto-*/lto-build.log 2>/dev/null | head -1 || true)
             echo "=== diagnostics for ${log:-missing log} ==="
             if [ -n "$log" ] && [ -f "$log" ]; then
               grep -n -i -E "error|undefined|not found|fatal|ld:|symbol" "$log" | tail -120 || true
@@ -388,8 +389,8 @@ jobs:
               tail -40 "$log" || true
             fi
             echo "=== fileset-reference output ==="
-            ls -la "$tree"/build/xnu/fileset-reference/ 2>/dev/null || true
-            cat "$tree"/build/xnu/fileset-reference/omitted-unavailable-forced-exports.json 2>/dev/null | head -60 || true
+            ls -la "$tree"/build/xnu/fileset-reference/lto-*/ 2>/dev/null || true
+            cat "$tree"/build/xnu/fileset-reference/lto-*/omitted-unavailable-forced-exports.json 2>/dev/null | head -60 || true
             exit 1
           fi
           ref="$tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf"
