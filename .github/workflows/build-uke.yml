@@ -447,6 +447,11 @@ jobs:
         working-directory: UniXNU
         run: |
           set -euo pipefail
+          # board.toml adds /reserved-memory/splash_region, but the ADT generator
+          # emits reserved ranges as top-level nodes and never creates the
+          # /reserved-memory parent. fdtput -c does not recurse, so add -p
+          # (auto-path) before packing.
+          python3 "$GITHUB_WORKSPACE/workflow-src/tools/patch_fdtput_autopath.py" scripts/unixnu/bootimg.py
           work=$(ls -d out/uke/*/"$STEM")
           test -f "$work/device-tree/hardware.dtb"
           ./unixnu bootimg -D ../UniXNU-uke --uefi ../uefi-uke \
